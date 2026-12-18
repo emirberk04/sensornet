@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sensor Network · Pub-Sub · Group 7</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><circle cx="16" cy="16" r="4" fill="currentColor"/><circle cx="16" cy="16" r="9" fill="none" stroke="currentColor" stroke-width="2" opacity=".55"/><circle cx="16" cy="16" r="14" fill="none" stroke="currentColor" stroke-width="2" opacity=".25"/></svg>
+    <div><b>Sensor Network</b><span>publish–subscribe prototype · Group 7</span></div>
+  </div>
+  <nav>
+    <a href="#/devices" data-page="devices">Devices <small>publishers</small></a>
+    <a href="#/broker" data-page="broker">Broker</a>
+    <a href="#/dashboard" data-page="dashboard">Dashboard <small>subscriber</small></a>
+    <a href="#/alerts" data-page="alerts">Alerts <small>subscriber</small><em id="alert-badge" hidden>0</em></a>
+  </nav>
+  <div class="links" id="conn-summary" title="WebSocket connections of this page">…</div>
+</header>
+
+<main>
+  <!-- ========== DEVICES (publishers) ========== -->
+  <section id="page-devices" class="page">
+    <div class="page-head">
+      <div>
+        <h1>Devices</h1>
+        <p>Each device is a <b>publisher</b> with its own connection to the broker. It sends readings to a topic and does not know who listens.</p>
+      </div>
+      <div class="actions">
+        <button id="start-all" class="primary">Start all</button>
+        <button id="stop-all">Stop all</button>
+      </div>
+    </div>
+    <div class="grid two">
+      <div class="panel">
+        <h2>Device list</h2>
+        <table class="list" id="device-table">
+          <thead><tr><th>Device</th><th>Topic</th><th>Last value</th><th>Delivered to</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <p class="empty" id="no-devices" hidden>No devices. Add one with the form.</p>
+      </div>
+      <div class="stack">
+        <form class="panel" id="add-device" novalidate>
+          <h2>Add device</h2>
+          <label>Device id <input name="device_id" placeholder="lab-temp-2" maxlength="40" required></label>
+          <div class="row">
+            <label>Location <input name="location" placeholder="lab" maxlength="32" required></label>
+            <label>Kind <select name="kind"></select></label>
+          </div>
+          <label>Send every <select name="interval"><option value="1">1 second</option><option value="2" selected>2 seconds</option><option value="5">5 seconds</option></select></label>
+          <p class="form-error" role="alert"></p>
+          <button class="primary" type="submit">Add device</button>
+        </form>
+        <form class="panel" id="manual" novalidate>
+          <h2>Send one reading</h2>
+          <p class="hint">Use this to test the checks, e.g. humidity 140 or a wrong unit.</p>
+          <label>Device <select name="device"></select></label>
+          <div class="row">
+            <label>Value <input name="value" inputmode="decimal" placeholder="21.5"></label>
+            <label>Unit <input name="unit" placeholder="°C" maxlength="8"></label>
+          </div>
+          <p class="form-error" role="alert"></p>
+          <p class="form-ok" role="status"></p>
+          <button type="submit">Publish</button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== BROKER ========== -->
+  <section id="page-broker" class="page">
+    <div class="page-head">
+      <div>
+        <h1>Broker</h1>
+        <p>The only part that knows both sides. It matches every topic against the subscription filters and copies the message to each matching subscriber.</p>
+      </div>
+      <div class="stats" id="totals"></div>
+    </div>
+    <div class="panel">
+      <h2>Last deliveries <span class="hint">publisher → topic → subscribers that got it</span></h2>
+      <ol class="flow" id="flow"></ol>
+    </div>
+    <div class="grid two">
+      <div class="panel">
+        <h2>Subscriptions <span class="hint">filter → subscribers</span></h2>
+        <table class="list" id="subs-table"><thead><tr><th>Filter</th><th>Subscribers</th></tr></thead><tbody></tbody></table>
+      </div>
+      <div class="panel">
+        <h2>Topics <span class="hint">last (retained) message</span></h2>
+        <table class="list" id="topics-table"><thead><tr><th>Topic</th><th>Value</th><th>Publisher</th></tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Connected clients</h2>
+      <table class="list" id="clients-table"><thead><tr><th>Client</th><th>Role</th><th>Filters</th><th>Published</th><th>Received</th></tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
+  <!-- ========== DASHBOARD (subscriber) ========== -->
+  <section id="page-dashboard" class="page">
+    <div class="page-head">
+      <div>
+        <h1>Dashboard</h1>
+        <p>A <b>subscriber</b>. It only gets messages for the filters below. Change the filters and watch the cards change.</p>
+      </div>
+    </div>
+    <form class="panel subscribe-bar" id="sub-form" novalidate>
+      <label>Topic filter <input name="filter" value="sensors/#" spellcheck="false" maxlength="120"></label>
+      <button class="primary" type="submit">Subscribe</button>
+      <div class="presets"><span>Try:</span>
+        <button type="button" data-f="sensors/#">sensors/#</button>
+        <button type="button" data-f="sensors/lab/#">sensors/lab/#</button>
+        <button type="button" data-f="sensors/+/temperature">sensors/+/temperature</button>
+        <button type="button" data-f="sensors/greenhouse/humidity">sensors/greenhouse/humidity</button>
+      </div>
+      <p class="form-error" role="alert"></p>
+      <div class="chips" id="my-filters"></div>
+    </form>
+    <div class="cards" id="cards"></div>
+    <p class="empty" id="no-cards">No readings yet. Subscribe to a filter and start some devices.</p>
+    <div class="panel">
+      <h2>Received messages <span class="hint">newest first</span></h2>
+      <table class="list" id="received"><thead><tr><th>#</th><th>Time</th><th>Topic</th><th>Value</th><th>Matched filter</th></tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
+  <!-- ========== ALERTS (subscriber) ========== -->
+  <section id="page-alerts" class="page">
+    <div class="page-head">
+      <div>
+        <h1>Alerts</h1>
+        <p>A second, separate <b>subscriber</b>. It subscribes only to the kinds used in its rules and raises an alert when a reading breaks a rule.</p>
+      </div>
+      <div class="actions"><button id="clear-alerts">Clear alerts</button></div>
+    </div>
+    <div class="grid two">
+      <div class="panel">
+        <h2>Alert feed</h2>
+        <ol class="alerts" id="alert-feed"></ol>
+        <p class="empty" id="no-alerts">No alerts. Use "Spike" on the Devices page to cause one.</p>
+      </div>
+      <div class="stack">
+        <form class="panel" id="rule-form" novalidate>
+          <h2>Rules</h2>
+          <ul class="rules" id="rules"></ul>
+          <div class="row three">
+            <label>Kind <select name="kind"></select></label>
+            <label>When <select name="op"><option value=">">above</option><option value="<">below</option></select></label>
+            <label>Limit <input name="limit" inputmode="decimal" placeholder="30"></label>
+          </div>
+          <p class="form-error" role="alert"></p>
+          <button type="submit">Add rule</button>
+        </form>
+        <div class="panel">
+          <h2>This subscriber's filters</h2>
+          <div class="chips" id="alert-filters"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+<footer>SENG315 / SENG451 · Homework III · Group 7 · Ela Soydan, Nourıa Mahamoud Osman, Emir Berk Alan</footer>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

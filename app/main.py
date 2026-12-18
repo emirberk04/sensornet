@@ -2,10 +2,11 @@
 
 One FastAPI process holds the broker. Sensors (publishers) and dashboards
 (subscribers) connect to it with WebSockets. The history service is a
-subscriber that runs inside the same process. (The web UI is added later.)
+subscriber that runs inside the same process.
 """
 import asyncio
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError, HTTPException
@@ -14,7 +15,10 @@ from fastapi.staticfiles import StaticFiles
 
 from app.broker.broker import Broker
 from app.broker.ws import router as broker_router
+from app.publishers.telemetry import KINDS
 from app.subscribers.history import HistorySubscriber, router as history_router
+
+UI_DIR = Path(__file__).resolve().parent.parent / "ui"
 
 
 @asynccontextmanager
@@ -45,3 +49,20 @@ async def bad_request(request: Request, exc: RequestValidationError):
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/api/kinds")
+def kinds():
+    """Sensor kinds the network accepts (used by the device form)."""
+    return [{"kind": k, "unit": u, "min": lo, "max": hi} for k, (u, lo, hi) in KINDS.items()]
+
+
+@app.middleware("http")
+async def no_stale_ui(request: Request, call_next):
+    response = await call_next(request)
+    if not request.url.path.startswith("/api"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
+app.mount("/", StaticFiles(directory=UI_DIR, html=True), name="ui")
